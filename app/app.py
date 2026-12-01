@@ -55,6 +55,7 @@ rf, km, scaler, area_df = load_models()
 df = load_data()
 
 FEATURES = list(rf.feature_names_in_)
+st.write("Missing columns:", [col for col in FEATURES if col not in df.columns])
 
 
 ZONE_STYLE = {
