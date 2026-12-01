@@ -16,24 +16,123 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
+# ── Custom Zomato-Inspired Theme & UI Styling ─────────────────────────────────
 st.markdown("""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&display=swap');
-html, body, [class*="css"] { font-family: 'DM Sans', sans-serif; }
-.metric-card {
-    background: white; border: 1px solid #EBEBEB;
-    border-radius: 12px; padding: 1.2rem 1.4rem; text-align: center;
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap');
+
+html, body, [class*="css"] {
+    font-family: 'DM Sans', sans-serif;
 }
-.metric-card .label { font-size: 12px; color: #888; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 4px; }
-.metric-card .value { font-size: 28px; font-weight: 600; color: #1A1A1A; }
-.metric-card .sub   { font-size: 12px; color: #aaa; margin-top: 2px; }
-.predict-box { padding: 1.5rem 2rem; border-radius: 16px; text-align: center; margin-top: 1rem; }
-.success-box { background: #EDFAF3; border: 1.5px solid #34C77B; }
-.fail-box    { background: #FEF2F2; border: 1.5px solid #F87171; }
+
+/* Hero Header */
+.hero-banner {
+    background: linear-gradient(135deg, #E23744 0%, #CB202D 60%, #9E141E 100%);
+    color: white;
+    padding: 1.8rem 2.2rem;
+    border-radius: 16px;
+    margin-bottom: 1.5rem;
+    box-shadow: 0 8px 24px rgba(226, 55, 68, 0.22);
+}
+.hero-banner h1 {
+    margin: 0;
+    font-size: 2rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+}
+.hero-banner p {
+    margin: 0.4rem 0 0 0;
+    font-size: 1rem;
+    opacity: 0.92;
+}
+
+/* Metric Cards */
+.metric-card {
+    background: #FFFFFF;
+    border: 1px solid #F0E6E7;
+    border-top: 4px solid #E23744;
+    border-radius: 12px;
+    padding: 1.2rem 1rem;
+    text-align: center;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.03);
+    transition: transform 0.15s ease;
+}
+.metric-card:hover {
+    transform: translateY(-2px);
+}
+.metric-card .label {
+    font-size: 11px;
+    font-weight: 600;
+    color: #888;
+    text-transform: uppercase;
+    letter-spacing: .07em;
+    margin-bottom: 4px;
+}
+.metric-card .value {
+    font-size: 28px;
+    font-weight: 700;
+    color: #1C1C1C;
+}
+.metric-card .sub {
+    font-size: 12px;
+    color: #999;
+    margin-top: 3px;
+}
+
+/* Info Cards */
+.info-card {
+    background: #FFF9F9;
+    border: 1px solid #FADBD8;
+    border-radius: 14px;
+    padding: 1.3rem 1.5rem;
+    height: 100%;
+}
+.info-card h4 {
+    color: #CB202D;
+    margin-top: 0;
+}
+
+/* Cuisine Pill Tags */
+.cuisine-tag {
+    display: inline-block;
+    background: #FDECEA;
+    color: #CB202D;
+    border: 1px solid #F5B7B1;
+    border-radius: 20px;
+    padding: 3px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    margin: 2px 4px 2px 0;
+}
+
+/* Prediction Result Boxes */
+.predict-box {
+    padding: 1.6rem 2rem;
+    border-radius: 16px;
+    text-align: center;
+    margin-top: 1rem;
+}
+.success-box {
+    background: #EDFAF3;
+    border: 2px solid #2ECC71;
+    color: #145A32;
+}
+.fail-box {
+    background: #FEF2F2;
+    border: 2px solid #E23744;
+    color: #78281F;
+}
+
+/* Zone Banner */
+.zone-card {
+    padding: 1.6rem 2rem;
+    border-radius: 16px;
+    margin: 1rem 0;
+}
 </style>
 """, unsafe_allow_html=True)
 
-# ── Load models & data ────────────────────────────────────────────────────────
+# ── Load Models & Data ────────────────────────────────────────────────────────
 @st.cache_resource
 def load_models():
     rf      = joblib.load(os.path.join(BASE_DIR, "models", "rf_model.pkl"))
@@ -48,57 +147,77 @@ def load_data():
     df.columns = df.columns.str.strip().str.lower().str.replace(" ", "_")
     df["delivery_ratings"] = pd.to_numeric(df["delivery_ratings"], errors="coerce")
     df["dinner_ratings"]   = pd.to_numeric(df["dinner_ratings"],   errors="coerce")
-    df["high_rated"] = (df["delivery_ratings"] >= 4.0).astype(int)
+    # Matches 04_ml_models target definition
+    df["high_rated"] = (df["dinner_ratings"] >= 4.0).astype(int)
     return df
 
 rf, km, scaler, area_df = load_models()
 df = load_data()
 
-FEATURES = list(rf.feature_names_in_)
-st.write("Missing columns:", [col for col in FEATURES if col not in df.columns])
-
+# Exact 11 features used to train rf_model.pkl in 04_ml_models
+FEATURES = [
+    'delivery_reviews', 'averagecost', 'ishomedelivery',
+    'istakeaway', 'isindoorseating', 'isvegonly', 'cuisine_count',
+    'restaurant_density', 'demand_score', 'opportunity_score', 'area_avg_rating'
+]
 
 ZONE_STYLE = {
-    "Growth Opportunity":          ("#2ca02c", "#EDFAF3"),
-    "Saturated Market":            ("#d62728", "#FEF2F2"),
-    "Underserved Area":            ("#e6b800", "#FFFDE7"),
-    "High Competition Low Demand": ("#ff7f0e", "#FFF3E0"),
+    "Growth Opportunity":          ("#27AE60", "#EDFAF3", "🚀 High customer demand with low competition — ideal spot to launch a new restaurant!"),
+    "Saturated Market":            ("#E23744", "#FEF2F2", "🔥 Heavy customer demand, but packed with established competitors."),
+    "Underserved Area":            ("#D4AC0D", "#FEF9E7", "🌱 Low restaurant count and lower current demand — emerging neighborhood."),
+    "High Competition Low Demand": ("#E67E22", "#FDF2E9", "⚠️ Many existing restaurants competing for limited customer volume."),
 }
 
 # ── Sidebar ───────────────────────────────────────────────────────────────────
-st.sidebar.markdown("## 🍽️ Zomato Intelligence")
-st.sidebar.markdown("---")
-page = st.sidebar.radio("Navigate", ["🏠 Overview", "🤖 Predict Success", "🗺️ Area Clustering"])
-st.sidebar.markdown("---")
-st.sidebar.markdown("""
-<div style='font-size:12px; color:#999; line-height:1.7;'>
-Built by <b>Anjali</b><br>
-Random Forest · K-Means<br>
-8,923 Zomato records · Bangalore
-</div>
-""", unsafe_allow_html=True)
+with st.sidebar:
+    st.markdown("""
+    <div style='text-align:center; padding: 0.5rem 0;'>
+        <span style='font-size: 2.6rem;'>🍽️</span>
+        <h2 style='margin: 0.2rem 0 0 0; color: #E23744;'>Zomato Intelligence</h2>
+        <p style='font-size: 12px; color: #888; margin-top: 2px;'>Bangalore Food Market Analytics</p>
+    </div>
+    """, unsafe_allow_html=True)
+    st.markdown("---")
+    page = st.radio(
+        "Explore Dashboard",
+        ["🏠 Market Overview", "🤖 Predict Success", "🗺️ Area Clustering"],
+        label_visibility="collapsed"
+    )
+    st.markdown("---")
+    st.markdown("""
+    <div style='background:#FFF9F9; border:1px solid #FADBD8; border-radius:10px; padding:12px; font-size:12px; color:#555; line-height:1.7;'>
+        <b>👩‍💻 Built by Anjali</b><br>
+        • <b>Models:</b> Random Forest & K-Means<br>
+        • <b>Raw Records:</b> 8,923 listings<br>
+        • <b>Cleaned Dataset:</b> 3,448 restaurants<br>
+        • <b>City:</b> Bangalore, India
+    </div>
+    """, unsafe_allow_html=True)
 
 
 # ════════════════════════════════════════════════════════════════════════════
-# PAGE 1 — Overview
+# PAGE 1 — Market Overview
 # ════════════════════════════════════════════════════════════════════════════
-if page == "🏠 Overview":
-    st.title("Zomato Market Intelligence")
-    st.markdown("##### End-to-end Data Science pipeline — Restaurant Success Prediction & Area Clustering")
-    st.markdown("")
+if page == "🏠 Market Overview":
+    st.markdown("""
+    <div class='hero-banner'>
+        <h1>🍽️ Zomato Market Intelligence</h1>
+        <p>End-to-End Machine Learning Pipeline — Predicting Restaurant Success & Discovering Expansion Zones in Bangalore</p>
+    </div>
+    """, unsafe_allow_html=True)
 
     c1, c2, c3, c4 = st.columns(4)
     with c1:
-        st.markdown("""<div class='metric-card'>
-            <div class='label'>Restaurants</div>
-            <div class='value'>8,923</div>
-            <div class='sub'>Bangalore records</div>
+        st.markdown(f"""<div class='metric-card'>
+            <div class='label'>Cleaned Restaurants</div>
+            <div class='value'>{len(df):,}</div>
+            <div class='sub'>from 8,923 raw records</div>
         </div>""", unsafe_allow_html=True)
     with c2:
         st.markdown("""<div class='metric-card'>
             <div class='label'>Model Accuracy</div>
-            <div class='value'>64.6%</div>
-            <div class='sub'>Random Forest</div>
+            <div class='value'>80.7%</div>
+            <div class='sub'>Random Forest Classifier</div>
         </div>""", unsafe_allow_html=True)
     with c3:
         st.markdown(f"""<div class='metric-card'>
@@ -107,241 +226,259 @@ if page == "🏠 Overview":
             <div class='sub'>into 4 market zones</div>
         </div>""", unsafe_allow_html=True)
     with c4:
-        st.markdown("""<div class='metric-card'>
-            <div class='label'>Features Engineered</div>
-            <div class='value'>8</div>
-            <div class='sub'>custom features</div>
+        growth_count = int((area_df["market_zone"] == "Growth Opportunity").sum())
+        st.markdown(f"""<div class='metric-card'>
+            <div class='label'>Growth Hotspots</div>
+            <div class='value'>{growth_count}</div>
+            <div class='sub'>high-opportunity zones</div>
+        </div>""", unsafe_allow_html=True)
+
+    st.markdown("<br>", unsafe_allow_html=True)
+    col1, col2 = st.columns(2)
+    with col1:
+        st.markdown("""<div class='info-card'>
+            <h4>🤖 Restaurant Success Predictor</h4>
+            <p style='font-size:14px; color:#444;'>
+            Pick any restaurant in Bangalore to automatically pull its operational metrics
+            and test whether our Random Forest model predicts a <b>High Rating (≥ 4.0★)</b>.
+            </p>
+            <ul style='font-size:13px; color:#555; margin-bottom:0;'>
+                <li><b>Algorithm:</b> Random Forest (100 trees, balanced)</li>
+                <li><b>Inputs:</b> 11 engineered & operational features</li>
+                <li><b>Test Accuracy:</b> 80.7% across 690 holdout restaurants</li>
+            </ul>
+        </div>""", unsafe_allow_html=True)
+    with col2:
+        st.markdown("""<div class='info-card'>
+            <h4>🗺️ Area Market Zone Classifier</h4>
+            <p style='font-size:14px; color:#444;'>
+            Explore how Bangalore's 147 neighborhoods group together based on competition density,
+            customer demand, and opportunity scores.
+            </p>
+            <ul style='font-size:13px; color:#555; margin-bottom:0;'>
+                <li><b>Algorithm:</b> K-Means Clustering (K = 4)</li>
+                <li><b>Segments:</b> Growth Opportunity · Saturated · Underserved · High Competition</li>
+                <li><b>Goal:</b> Pinpoint untapped areas for new restaurant launches</li>
+            </ul>
         </div>""", unsafe_allow_html=True)
 
     st.markdown("---")
-    col1, col2 = st.columns(2)
-    with col1:
-        st.markdown("#### 🤖 Restaurant Success Predictor")
-        st.markdown("""
-        Select any restaurant — values are **fetched automatically** from the dataset
-        and fed into the model. Shows prediction vs actual result.
-        - **Model**: Random Forest Classifier
-        - **Features**: 14 engineered inputs
-        - **Accuracy**: 64.6%
-        """)
-    with col2:
-        st.markdown("#### 🗺️ Area Market Zone Classifier")
-        st.markdown("""
-        Select a Bangalore area to see its **market zone** fetched from the clustering results.
-        - **Model**: K-Means Clustering (K=4)
-        - **Zones**: Growth Opportunity · Saturated · Underserved · High Competition Low Demand
-        """)
-
-    st.markdown("---")
-    st.markdown("#### 📊 Feature Importance — What drives restaurant success?")
+    st.markdown("#### 📊 What Drives Restaurant Success? (Feature Importance)")
 
     feat_imp = pd.DataFrame({
-        'Feature': FEATURES,
+        'Feature': [f.replace("_", " ").title() for f in FEATURES],
         'Importance': rf.feature_importances_
     }).sort_values('Importance', ascending=True)
 
-    fig, ax = plt.subplots(figsize=(8, 5))
-    colors = ['#d62728' if v > 0.1 else '#4C72B0' for v in feat_imp['Importance']]
-    bars = ax.barh(feat_imp['Feature'], feat_imp['Importance'], color=colors, height=0.6)
-    ax.set_xlabel('Importance Score', fontsize=11)
-    ax.spines[['top','right','left']].set_visible(False)
-    ax.tick_params(left=False)
-    ax.set_facecolor('#FAFAF8')
-    fig.patch.set_facecolor('#FAFAF8')
-    ax.axvline(0.1, color='red', linestyle='--', alpha=0.4, label='High impact (>0.1)')
-    ax.legend(fontsize=9)
+    fig, ax = plt.subplots(figsize=(9, 4.8))
+    colors = ['#E23744' if v > 0.1 else '#5C768D' for v in feat_imp['Importance']]
+    bars = ax.barh(feat_imp['Feature'], feat_imp['Importance'], color=colors, height=0.62)
+    ax.set_xlabel('Relative Importance Score', fontsize=10, color='#444')
+    ax.spines[['top', 'right', 'left']].set_visible(False)
+    ax.tick_params(left=False, labelsize=9.5)
+    ax.set_facecolor('#FAFAFA')
+    fig.patch.set_facecolor('#FAFAFA')
+    ax.axvline(0.1, color='#E23744', linestyle='--', alpha=0.5, label='High Impact Threshold (> 0.10)')
+    ax.legend(fontsize=9, frameon=False)
     for bar, val in zip(bars, feat_imp['Importance']):
-        ax.text(val + 0.001, bar.get_y() + bar.get_height()/2,
-                f'{val:.3f}', va='center', fontsize=9, color='#555')
+        ax.text(
+            val + 0.003,
+            bar.get_y() + bar.get_height() / 2,
+            f'{val:.3f}',
+            va='center',
+            fontsize=9,
+            fontweight='bold',
+            color='#333'
+        )
     plt.tight_layout()
     st.pyplot(fig)
     plt.close()
 
 
 # ════════════════════════════════════════════════════════════════════════════
-# PAGE 2 — Predict Success  (fetches all values from CSV)
+# PAGE 2 — Predict Success
 # ════════════════════════════════════════════════════════════════════════════
 elif page == "🤖 Predict Success":
-    st.title("Restaurant Success Predictor")
-    st.markdown("Select a restaurant — all 14 feature values are **fetched automatically** from the dataset.")
-    st.markdown("")
+    st.markdown("""
+    <div class='hero-banner'>
+        <h1>🤖 Restaurant Success Predictor</h1>
+        <p>Select a Bangalore restaurant to inspect its profile and run a live Random Forest rating prediction</p>
+    </div>
+    """, unsafe_allow_html=True)
 
-    valid_df = df[FEATURES + ['name', 'area', 'cuisines', 'high_rated', 'overall_rating']].dropna()
+    valid_df = df.dropna(subset=FEATURES + ['name', 'area', 'cuisines', 'high_rated', 'dinner_ratings'])
     restaurant_names = sorted(valid_df['name'].unique().tolist())
-    selected = st.selectbox("🔍 Search or select a restaurant", restaurant_names)
+    selected = st.selectbox("🔍 Search or select a restaurant:", restaurant_names)
 
     if selected:
-        row = valid_df[valid_df['name'] == selected].iloc[0]
+        matches = valid_df[valid_df['name'] == selected]
+        if len(matches) > 1:
+            selected_area = st.selectbox("📍 Multiple branches found — choose branch location:", matches['area'].unique())
+            row = matches[matches['area'] == selected_area].iloc[0]
+        else:
+            row = matches.iloc[0]
 
-        st.markdown("#### 📋 Values fetched from dataset")
+        # Cuisine Pills
+        cuisines_list = [c.strip().title() for c in str(row['cuisines']).split(",") if c.strip()]
+        tags_html = "".join([f"<span class='cuisine-tag'>{c}</span>" for c in cuisines_list])
+        st.markdown(
+            f"**📍 Location:** {row['area']} &nbsp;&nbsp;|&nbsp;&nbsp; **🍴 Cuisines:** {tags_html}",
+            unsafe_allow_html=True
+        )
+        st.markdown("")
+
+        # Key Metrics Grid
+        st.markdown("#### 📋 Restaurant & Market Profile")
         c1, c2, c3, c4 = st.columns(4)
-        c1.metric("Area",           row['area'])
-        c2.metric("Dinner Rating",  f"{row['dinner_ratings']:.1f}")
-        c3.metric("Avg Cost",       f"₹{int(row['averagecost'])}")
-        c4.metric("Cuisines",       int(row['cuisine_count']))
+        c1.metric("Avg Cost for Two",   f"₹{int(row['averagecost'])}")
+        c2.metric("Delivery Reviews",   f"{int(row['delivery_reviews']):,}")
+        c3.metric("Cuisine Variety",    f"{int(row['cuisine_count'])} types")
+        c4.metric("Area Avg Rating",    f"{row['area_avg_rating']:.2f} ★")
 
         c1, c2, c3, c4 = st.columns(4)
-        c1.metric("Demand Score",       f"{row['demand_score']:.0f}")
-        c2.metric("Opportunity Score",  f"{row['opportunity_score']:.1f}")
-        c3.metric("Area Avg Rating",    f"{row['area_avg_rating']:.2f}")
-        c4.metric("Restaurant Density", f"{int(row['restaurant_density'])}")
+        c1.metric("Demand Score",       f"{row['demand_score']:,.0f}")
+        c2.metric("Opportunity Score",  f"{row['opportunity_score']:,.1f}")
+        c3.metric("Area Competition",   f"{int(row['restaurant_density'])} places")
+        c4.metric("Veg Only",           "🌿 Pure Veg" if row['isvegonly'] else "🍗 Veg & Non-Veg")
 
-        c1, c2, c3, c4 = st.columns(4)
-        c1.metric("Home Delivery",  "Yes" if row['ishomedelivery']  else "No")
-        c2.metric("Takeaway",       "Yes" if row['istakeaway']      else "No")
-        c3.metric("Indoor Seating", "Yes" if row['isindoorseating'] else "No")
-        c4.metric("Veg Only",       "Yes" if row['isvegonly']       else "No")
+        c1, c2, c3, _ = st.columns(4)
+        c1.metric("Home Delivery",      "✅ Available" if row['ishomedelivery']  else "❌ No")
+        c2.metric("Takeaway",           "✅ Available" if row['istakeaway']      else "❌ No")
+        c3.metric("Indoor Seating",     "✅ Available" if row['isindoorseating'] else "❌ No")
 
         st.markdown("---")
 
-        # predict using fetched values
-        input_data = pd.DataFrame([row[FEATURES].values], columns=FEATURES)
-        pred       = rf.predict(input_data)[0]
-        prob       = rf.predict_proba(input_data)[0]
-        confidence = prob[pred] * 100
-        actual     = int(row['high_rated'])
-        actual_rating = row['overall_rating']
+        # Model Prediction
+        X_input = pd.DataFrame([row[FEATURES]])
+        pred = int(rf.predict(X_input)[0])
+        proba = rf.predict_proba(X_input)[0]
+        confidence = proba[pred] * 100
+        actual_label = int(row['high_rated'])
+        actual_rating = row['dinner_ratings']
 
-        col_pred, col_actual = st.columns(2)
-
+        col_pred, col_act = st.columns(2)
         with col_pred:
-            st.markdown("#### 🤖 Model Prediction")
             if pred == 1:
                 st.markdown(f"""
                 <div class='predict-box success-box'>
-                    <div style='font-size:36px'>✅</div>
-                    <div style='font-size:20px; font-weight:600; color:#16A34A; margin:8px 0'>High-Rated</div>
-                    <div style='font-size:13px; color:#555'>Predicted rating ≥ 4.0</div>
-                    <div style='font-size:24px; font-weight:600; color:#16A34A; margin-top:10px'>{confidence:.1f}% confident</div>
-                </div>""", unsafe_allow_html=True)
+                    <div style='font-size:13px; font-weight:600; text-transform:uppercase; letter-spacing:0.06em;'>🤖 Model Prediction</div>
+                    <h3 style='margin:0.4rem 0;'>🌟 High-Rated Success (≥ 4.0★)</h3>
+                    <p style='margin:0; font-size:14px;'>Model Confidence: <b>{confidence:.1f}%</b></p>
+                </div>
+                """, unsafe_allow_html=True)
             else:
                 st.markdown(f"""
                 <div class='predict-box fail-box'>
-                    <div style='font-size:36px'>⚠️</div>
-                    <div style='font-size:20px; font-weight:600; color:#DC2626; margin:8px 0'>Low-Rated</div>
-                    <div style='font-size:13px; color:#555'>Predicted rating &lt; 4.0</div>
-                    <div style='font-size:24px; font-weight:600; color:#DC2626; margin-top:10px'>{confidence:.1f}% confident</div>
-                </div>""", unsafe_allow_html=True)
+                    <div style='font-size:13px; font-weight:600; text-transform:uppercase; letter-spacing:0.06em;'>🤖 Model Prediction</div>
+                    <h3 style='margin:0.4rem 0;'>📉 Standard / Lower Rated (&lt; 4.0★)</h3>
+                    <p style='margin:0; font-size:14px;'>Model Confidence: <b>{confidence:.1f}%</b></p>
+                </div>
+                """, unsafe_allow_html=True)
 
-        with col_actual:
-            st.markdown("#### 📊 Actual from Dataset")
-            if actual == 1:
-                st.markdown(f"""
-                <div class='predict-box success-box'>
-                    <div style='font-size:36px'>⭐</div>
-                    <div style='font-size:20px; font-weight:600; color:#16A34A; margin:8px 0'>High-Rated</div>
-                    <div style='font-size:13px; color:#555'>Actual rating ≥ 4.0</div>
-                    <div style='font-size:24px; font-weight:600; color:#16A34A; margin-top:10px'>Rating: {actual_rating:.2f}</div>
-                </div>""", unsafe_allow_html=True)
-            else:
-                st.markdown(f"""
-                <div class='predict-box fail-box'>
-                    <div style='font-size:36px'>📉</div>
-                    <div style='font-size:20px; font-weight:600; color:#DC2626; margin:8px 0'>Low-Rated</div>
-                    <div style='font-size:13px; color:#555'>Actual rating &lt; 4.0</div>
-                    <div style='font-size:24px; font-weight:600; color:#DC2626; margin-top:10px'>Rating: {actual_rating:.2f}</div>
-                </div>""", unsafe_allow_html=True)
-
-        st.markdown("")
-        if pred == actual:
-            st.success("✅ Model prediction matches the actual rating!")
-        else:
-            st.warning("⚠️ Model prediction did not match the actual rating for this restaurant.")
+        with col_act:
+            box_class = "success-box" if actual_label == 1 else "fail-box"
+            status_text = "🌟 High-Rated (≥ 4.0★)" if actual_label == 1 else "📉 Below 4.0★"
+            match_badge = "✅ Prediction Matched Reality!" if pred == actual_label else "⚠️ Model Missed This One"
+            st.markdown(f"""
+            <div class='predict-box {box_class}'>
+                <div style='font-size:13px; font-weight:600; text-transform:uppercase; letter-spacing:0.06em;'>📊 Actual Zomato Rating</div>
+                <h3 style='margin:0.4rem 0;'>{actual_rating:.1f} ★ — {status_text}</h3>
+                <p style='margin:0; font-size:14px;'><b>{match_badge}</b></p>
+            </div>
+            """, unsafe_allow_html=True)
 
 
 # ════════════════════════════════════════════════════════════════════════════
-# PAGE 3 — Area Clustering  (fetches from area_df saved from notebook)
+# PAGE 3 — Area Clustering
 # ════════════════════════════════════════════════════════════════════════════
 elif page == "🗺️ Area Clustering":
-    st.title("Bangalore Area Market Zones")
-    st.markdown("K-Means clustering (K=4) — values fetched from clustering results.")
-    st.markdown("")
-
-    zones = ["Growth Opportunity", "Saturated Market", "Underserved Area", "High Competition Low Demand"]
-    zone_descs = {
-        "Growth Opportunity":          "Low competition, high demand. Best for new entrants.",
-        "Saturated Market":            "High density, high demand. Hard to differentiate.",
-        "Underserved Area":            "Low density, low demand. Niche first-mover play.",
-        "High Competition Low Demand": "High competition, low demand. Risky — avoid.",
-    }
-    cols = st.columns(4)
-    for i, zone in enumerate(zones):
-        color, bg = ZONE_STYLE.get(zone, ("#888", "#F8F8F8"))
-        count = len(area_df[area_df['market_zone'] == zone])
-        with cols[i]:
-            st.markdown(f"""
-            <div style='background:{bg}; border:1.5px solid {color}; border-radius:12px; padding:1rem; text-align:center;'>
-                <div style='font-size:12px; font-weight:600; color:{color};'>{zone}</div>
-                <div style='font-size:28px; font-weight:700; color:#1A1A1A; margin:6px 0'>{count}</div>
-                <div style='font-size:11px; color:#777;'>{zone_descs[zone]}</div>
-            </div>""", unsafe_allow_html=True)
-
-    st.markdown("")
-    st.markdown("---")
-
-    col1, col2 = st.columns([1, 2])
-
-    with col1:
-        st.markdown("#### 🔍 Look up an area")
-        area_list = sorted(area_df['area'].tolist())
-        selected_area = st.selectbox("Select area", area_list)
-
-        if selected_area:
-            row = area_df[area_df['area'] == selected_area].iloc[0]
-            zone = row['market_zone']
-            color, bg = ZONE_STYLE.get(zone, ("#888", "#F8F8F8"))
-
-            st.markdown(f"""
-            <div style='background:{bg}; border:1.5px solid {color}; border-radius:12px; padding:1.2rem; margin-top:1rem;'>
-                <div style='font-size:12px; color:#888; margin-bottom:4px;'>Market Zone</div>
-                <div style='font-size:18px; font-weight:600; color:{color};'>{zone}</div>
-                <hr style='border-color:#eee; margin:10px 0;'>
-                <div style='font-size:13px; color:#555; line-height:2.2;'>
-                    🏪 Restaurants in area: <b>{int(row['restaurant_count'])}</b><br>
-                    ⭐ Avg Delivery Rating: <b>{row['avg_delivery_rating']:.2f}</b><br>
-                    📈 Avg Demand Score: <b>{row['avg_demand_score']:,.0f}</b><br>
-                    🎯 Avg Opportunity Score: <b>{row['avg_opportunity']:.1f}</b><br>
-                    💰 Avg Cost for 2: <b>₹{row['avg_cost']:,.0f}</b>
-                </div>
-            </div>""", unsafe_allow_html=True)
-
-    with col2:
-        st.markdown("#### 📊 Cluster scatter — Demand vs Competition")
-        fig, ax = plt.subplots(figsize=(7, 4.5))
-        colors_map = {
-            "Growth Opportunity":          "#2ca02c",
-            "Saturated Market":            "#d62728",
-            "Underserved Area":            "#e6b800",
-            "High Competition Low Demand": "#ff7f0e",
-        }
-        for zone, grp in area_df.groupby('market_zone'):
-            ax.scatter(grp['restaurant_count'], grp['avg_demand_score'],
-                       c=colors_map.get(zone, '#888'), label=zone,
-                       alpha=0.8, s=70, edgecolors='white', linewidths=0.5)
-        ax.set_xlabel("Number of Restaurants (Competition)", fontsize=11)
-        ax.set_ylabel("Average Demand Score", fontsize=11)
-        ax.spines[['top','right']].set_visible(False)
-        ax.set_facecolor('#FAFAF8')
-        fig.patch.set_facecolor('#FAFAF8')
-        ax.legend(fontsize=8, framealpha=0.5)
-        plt.tight_layout()
-        st.pyplot(fig)
-        plt.close()
-
-    st.markdown("---")
-    st.markdown("#### 📋 All areas with zone classification")
-    display_df = area_df[['area','restaurant_count','avg_delivery_rating',
-                           'avg_demand_score','avg_opportunity','avg_cost','market_zone']].copy()
-    display_df.columns = ['Area','Restaurants','Avg Rating','Demand Score','Opportunity Score','Avg Cost','Market Zone']
-    display_df = display_df.sort_values('Demand Score', ascending=False).reset_index(drop=True)
-    display_df['Avg Rating']        = display_df['Avg Rating'].round(2)
-    display_df['Demand Score']      = display_df['Demand Score'].round(0).astype(int)
-    display_df['Opportunity Score'] = display_df['Opportunity Score'].round(1)
-    display_df['Avg Cost']          = display_df['Avg Cost'].round(0).astype(int)
-    st.dataframe(display_df, use_container_width=True, height=400)
-
     st.markdown("""
-    <div style='background:#EDFAF3; border-left:3px solid #2ca02c; padding:0.8rem 1rem; border-radius:6px; font-size:14px; margin-top:1rem;'>
-    <b>Business insight:</b> <b>Growth Opportunity</b> areas have low competition but strong demand — best risk-adjusted expansion zones.
-    <b>Underserved</b> areas are first-mover opportunities but come with demand risk.
-    </div>""", unsafe_allow_html=True)
+    <div class='hero-banner'>
+        <h1>🗺️ Bangalore Area Market Segmentation</h1>
+        <p>K-Means clustering across 147 Bangalore neighborhoods to identify high-demand, low-competition expansion zones</p>
+    </div>
+    """, unsafe_allow_html=True)
+
+    areas = sorted(area_df['area'].unique().tolist())
+    selected_area = st.selectbox("📍 Select a Bangalore neighborhood or mall:", areas)
+
+    if selected_area:
+        area_row = area_df[area_df['area'] == selected_area].iloc[0]
+        zone = area_row['market_zone']
+        border_color, bg_color, zone_desc = ZONE_STYLE.get(
+            zone, ("#555", "#F5F5F5", "Market segment details.")
+        )
+
+        st.markdown(f"""
+        <div class='zone-card' style='background:{bg_color}; border:2px solid {border_color};'>
+            <div style='font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:0.07em; color:{border_color};'>
+                Market Zone Classification
+            </div>
+            <h2 style='margin:0.3rem 0; color:#1C1C1C;'>{zone}</h2>
+            <p style='margin:0; font-size:14px; color:#444;'>{zone_desc}</p>
+        </div>
+        """, unsafe_allow_html=True)
+
+        c1, c2, c3, c4 = st.columns(4)
+        c1.metric("Competing Restaurants", int(area_row['restaurant_count']))
+        c2.metric("Avg Delivery Rating",   f"{area_row['avg_delivery_rating']:.2f} ★")
+        c3.metric("Avg Demand Score",      f"{area_row['avg_demand_score']:,.0f}")
+        c4.metric("Avg Cost for Two",      f"₹{int(area_row['avg_cost'])}")
+
+        st.markdown("---")
+        col_chart, col_table = st.columns([1.3, 1])
+
+        with col_chart:
+            st.markdown("#### 📈 Competition vs. Customer Demand Map")
+            fig, ax = plt.subplots(figsize=(7.5, 5))
+            for z_name, grp in area_df.groupby("market_zone"):
+                c_hex = ZONE_STYLE.get(z_name, ("#888", "", ""))[0]
+                ax.scatter(
+                    grp["restaurant_count"], grp["avg_demand_score"],
+                    label=z_name, color=c_hex, alpha=0.75, s=65, edgecolors="white", linewidth=0.5
+                )
+            # Highlight the currently selected area
+            if selected_area:
+                ax.scatter(
+                    [area_row["restaurant_count"]], [area_row["avg_demand_score"]],
+                    color="#111111", s=220, marker="*", zorder=10, label=f"Selected: {selected_area}"
+                )
+            ax.set_xlabel("Number of Restaurants (Competition)", fontsize=10)
+            ax.set_ylabel("Average Demand Score", fontsize=10)
+            ax.spines[['top', 'right']].set_visible(False)
+            ax.set_facecolor('#FAFAFA')
+            fig.patch.set_facecolor('#FAFAFA')
+            ax.legend(fontsize=8.5, loc="upper right", frameon=True, facecolor="white")
+            plt.tight_layout()
+            st.pyplot(fig)
+            plt.close()
+
+        with col_table:
+            st.markdown("#### 🚀 Top Growth Opportunity Areas")
+            st.caption("Best neighborhoods for opening a new restaurant (high demand, low competition):")
+            growth_df = (
+                area_df[area_df["market_zone"] == "Growth Opportunity"]
+                [["area", "restaurant_count", "avg_demand_score", "avg_delivery_rating"]]
+                .sort_values("avg_demand_score", ascending=False)
+                .rename(columns={
+                    "area": "Area",
+                    "restaurant_count": "Places",
+                    "avg_demand_score": "Demand",
+                    "avg_delivery_rating": "Avg Rating"
+                })
+            )
+            growth_df["Demand"] = growth_df["Demand"].round(0).astype(int)
+            growth_df["Avg Rating"] = growth_df["Avg Rating"].round(2)
+            html_table = growth_df.head(10).to_html(index=False, border=0)
+            html_table = html_table.replace(
+                '<table class="dataframe">',
+                '<table style="width:100%; border-collapse:collapse; font-size:13px; text-align:left;">'
+            ).replace(
+                '<th>',
+                '<th style="background-color:#E23744; color:white; padding:8px 10px;">'
+            ).replace(
+                '<td>',
+                '<td style="padding:7px 10px; border-bottom:1px solid #EEE;">'
+            )
+            st.markdown(html_table, unsafe_allow_html=True)
+
