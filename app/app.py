@@ -54,12 +54,8 @@ def load_data():
 rf, km, scaler, area_df = load_models()
 df = load_data()
 
-FEATURES = [
-    'dinner_ratings','dinner_reviews','delivery_reviews','averagecost',
-    'ishomedelivery','istakeaway','isindoorseating','isvegonly',
-    'cuisine_count','restaurant_density','cost_index',
-    'demand_score','opportunity_score','area_avg_rating'
-]
+FEATURES = list(rf.feature_names_in_)
+
 
 ZONE_STYLE = {
     "Growth Opportunity":          ("#2ca02c", "#EDFAF3"),
